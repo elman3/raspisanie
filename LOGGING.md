@@ -66,7 +66,7 @@ int main() {
 
 ```python
 import logging
-from tools.log_setup import setup_logging, register_secret
+from log_setup import setup_logging, register_secret
 
 setup_logging("logs/converter.log", level="INFO")
 register_secret(os.environ.get("BOT_TOKEN", ""))
