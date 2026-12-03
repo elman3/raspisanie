@@ -72,7 +72,7 @@ void RotateIfNeeded(State* state) {
   OpenFile(state);
 }
 
-}
+}  // namespace
 
 const char* LogLevelName(LogLevel level) {
   switch (level) {
@@ -90,8 +90,9 @@ const char* LogLevelName(LogLevel level) {
 
 bool ParseLogLevel(const std::string& text, LogLevel* level) {
   std::string lower = text;
-  std::transform(lower.begin(), lower.end(), lower.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  std::transform(
+      lower.begin(), lower.end(), lower.begin(),
+      [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   if (lower == "debug") {
     *level = LogLevel::kDebug;
   } else if (lower == "info") {
@@ -216,4 +217,4 @@ void LogError(const std::string& source, const std::string& message) {
   Log(LogLevel::kError, source, message);
 }
 
-}
+}  // namespace schedule_bot

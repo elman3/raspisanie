@@ -19,8 +19,7 @@ struct LoggerOptions {
 bool InitLogger(const LoggerOptions& options);
 void ShutdownLogger();
 void RegisterSecret(const std::string& secret);
-void Log(LogLevel level, const std::string& source,
-         const std::string& message);
+void Log(LogLevel level, const std::string& source, const std::string& message);
 
 void LogDebug(const std::string& source, const std::string& message);
 void LogInfo(const std::string& source, const std::string& message);
@@ -33,5 +32,5 @@ std::string RedactSecrets(const std::string& text);
 std::string FormatLogLine(LogLevel level, const std::string& source,
                           const std::string& message, std::time_t when);
 
-}
+}  // namespace schedule_bot
 #endif

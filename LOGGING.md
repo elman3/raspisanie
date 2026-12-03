@@ -42,7 +42,7 @@
 ## Как пользоваться (C++)
 
 ```cpp
-#include "logger.h"
+#include "logging/logger.h"
 
 int main() {
   schedule_bot::LoggerOptions options;
