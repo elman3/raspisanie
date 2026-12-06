@@ -59,3 +59,11 @@ target_link_libraries(schedule_rate_limiter PUBLIC Threads::Threads)
 add_executable(rate_limiter_test rate_limiter_test.cpp)
 target_link_libraries(rate_limiter_test PRIVATE schedule_rate_limiter GTest::gtest GTest::gtest_main)
 gtest_discover_tests(rate_limiter_test)
+
+add_library(schedule_notifier STATIC notifier.cpp)
+target_include_directories(schedule_notifier PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(schedule_notifier PUBLIC schedule_logic schedule_logger nlohmann_json::nlohmann_json Threads::Threads)
+
+add_executable(notifier_test notifier_test.cpp)
+target_link_libraries(notifier_test PRIVATE schedule_notifier GTest::gtest GTest::gtest_main)
+gtest_discover_tests(notifier_test)
