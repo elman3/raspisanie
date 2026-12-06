@@ -50,3 +50,12 @@ target_link_libraries(schedule_logic_test
 
 include(GoogleTest)
 gtest_discover_tests(schedule_logic_test)
+
+find_package(Threads REQUIRED)
+add_library(schedule_rate_limiter STATIC rate_limiter.cpp)
+target_include_directories(schedule_rate_limiter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(schedule_rate_limiter PUBLIC Threads::Threads)
+
+add_executable(rate_limiter_test rate_limiter_test.cpp)
+target_link_libraries(rate_limiter_test PRIVATE schedule_rate_limiter GTest::gtest GTest::gtest_main)
+gtest_discover_tests(rate_limiter_test)
