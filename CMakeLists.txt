@@ -50,3 +50,23 @@ target_link_libraries(schedule_logic_test
 
 include(GoogleTest)
 gtest_discover_tests(schedule_logic_test)
+
+add_executable(logger_test Logging/logger_test.cpp)
+target_link_libraries(logger_test
+  PRIVATE
+    schedule_logger
+    GTest::gtest
+    GTest::gtest_main
+)
+gtest_discover_tests(logger_test)
+
+add_executable(logger_system_test Logging/logger_system_test.cpp)
+target_compile_definitions(logger_system_test
+  PRIVATE SCHEDULE_BOT_EXE="$<TARGET_FILE:schedule_bot>")
+target_link_libraries(logger_system_test
+  PRIVATE
+    GTest::gtest
+    GTest::gtest_main
+)
+add_dependencies(logger_system_test schedule_bot)
+gtest_discover_tests(logger_system_test)

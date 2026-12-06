@@ -42,7 +42,7 @@
 ## Как пользоваться (C++)
 
 ```cpp
-#include "logging/logger.h"
+#include "Logging/logger.h"
 
 int main() {
   schedule_bot::LoggerOptions options;
@@ -65,7 +65,7 @@ int main() {
 ## Как пользоваться (Python)
 
 ```python
-import logging
+import Logging
 from log_setup import setup_logging, register_secret
 
 setup_logging("logs/converter.log", level="INFO")
