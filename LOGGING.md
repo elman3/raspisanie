@@ -65,7 +65,11 @@ int main() {
 ## Как пользоваться (Python)
 
 ```python
-import Logging
+import logging
+import os
+import sys
+
+sys.path.insert(0, "Logging")          # папка с log_setup.py
 from log_setup import setup_logging, register_secret
 
 setup_logging("logs/converter.log", level="INFO")
@@ -73,6 +77,30 @@ register_secret(os.environ.get("BOT_TOKEN", ""))
 log = logging.getLogger("converter")      # имя логгера = источник
 log.info("started")
 ```
+
+## Syslog (только Linux)
+
+Требование курса: логирование в syslog. Записи дублируются в системный журнал
+вместе с файлом. Включается одним из способов:
+
+- в коде: `options.log_to_syslog = true;` (C++) или `setup_logging(..., syslog=True)` (Python);
+- без изменения кода, переменной окружения: `LOG_SYSLOG=1 ./schedule_bot`.
+
+В syslog уходит текст `источник: сообщение`, время и имя программы
+(`schedule_bot`) добавляет сам syslog. Уровни переходят в приоритеты:
+`ERROR` - err (3), `WARNING` - warning (4), `INFO` - info (6),
+`DEBUG` - debug (7). Токен бота скрывается так же, как в файле.
+
+Посмотреть записи на Linux:
+
+```
+journalctl -t schedule_bot -f          # systemd
+tail -f /var/log/syslog                # классический rsyslog
+logger -t schedule_bot "проверка"      # отправить тестовую запись
+```
+
+На Windows syslog нет: флаг игнорируется, в консоль пишется одна строка
+об этом, работа продолжается с файлом.
 
 ## Файлы
 

@@ -1,5 +1,5 @@
-#include <gtest/gtest.h>
-
+#include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -52,95 +52,115 @@ std::string ReadLog() {
   return buffer.str();
 }
 
-class SystemLoggingTest : public ::testing::Test {
- protected:
-  void SetUp() override {
-    original_dir_ = fs::current_path();
-    work_dir_ =
-        fs::temp_directory_path() /
-        ("bot_system_test_" +
-         std::string(
-             ::testing::UnitTest::GetInstance()->current_test_info()->name()));
-    fs::remove_all(work_dir_);
+bool Contains(const std::string& text, const std::string& part) {
+  return text.find(part) != std::string::npos;
+}
+
+class CleanRun {
+ public:
+  explicit CleanRun(const std::string& name)
+      : original_dir_(fs::current_path()) {
+    const auto stamp =
+        std::chrono::steady_clock::now().time_since_epoch().count();
+    work_dir_ = fs::temp_directory_path() /
+                ("bot_system_test_" + name + "_" + std::to_string(stamp));
     fs::create_directories(work_dir_);
     fs::current_path(work_dir_);
     SetEnv("BOT_TOKEN", "");
     SetEnv("LOG_LEVEL", "");
+    SetEnv("LOG_SYSLOG", "");
   }
-
-  void TearDown() override {
+  ~CleanRun() {
     SetEnv("BOT_TOKEN", "");
     SetEnv("LOG_LEVEL", "");
+    SetEnv("LOG_SYSLOG", "");
     fs::current_path(original_dir_);
     std::error_code ec;
     fs::remove_all(work_dir_, ec);
   }
+  CleanRun(const CleanRun&) = delete;
+  CleanRun& operator=(const CleanRun&) = delete;
 
+ private:
   fs::path original_dir_;
   fs::path work_dir_;
 };
 
-TEST_F(SystemLoggingTest, MissingTokenExitsWithErrorAndLogsIt) {
-  EXPECT_NE(RunBot("schedule.json"), 0);
+}  // namespace
+
+TEST_CASE("Missing token exits with error and logs it", "[system][logging]") {
+  CleanRun run("missing_token");
+  CHECK(RunBot("schedule.json") != 0);
   const std::string log = ReadLog();
-  EXPECT_NE(log.find("[INFO] main: bot starting"), std::string::npos) << log;
-  EXPECT_NE(log.find("[ERROR] main: BOT_TOKEN is not set"), std::string::npos)
-      << log;
+  INFO(log);
+  CHECK(Contains(log, "[INFO] main: bot starting"));
+  CHECK(Contains(log, "[ERROR] main: BOT_TOKEN is not set"));
 }
 
-TEST_F(SystemLoggingTest, MissingScheduleFileLogsError) {
+TEST_CASE("Missing schedule file is logged as error", "[system][logging]") {
+  CleanRun run("missing_schedule");
   SetEnv("BOT_TOKEN", "TESTTOKEN-1234567890");
-  EXPECT_NE(RunBot("no_such_schedule.json"), 0);
-  EXPECT_NE(ReadLog().find("[ERROR] main: failed to open schedule file"),
-            std::string::npos);
+  CHECK(RunBot("no_such_schedule.json") != 0);
+  CHECK(Contains(ReadLog(), "[ERROR] main: failed to open schedule file"));
 }
 
-TEST_F(SystemLoggingTest, CorruptedScheduleFileLogsError) {
+TEST_CASE("Corrupted schedule file is logged as error", "[system][logging]") {
+  CleanRun run("corrupted_schedule");
   SetEnv("BOT_TOKEN", "TESTTOKEN-1234567890");
   std::ofstream("broken.json") << "{ this is not json";
-  EXPECT_NE(RunBot("broken.json"), 0);
-  EXPECT_NE(ReadLog().find("invalid or corrupted schedule json"),
-            std::string::npos);
+  CHECK(RunBot("broken.json") != 0);
+  CHECK(Contains(ReadLog(), "invalid or corrupted schedule json"));
 }
 
-TEST_F(SystemLoggingTest, JsonWithoutProgramsIsRejected) {
+TEST_CASE("JSON without programs is rejected", "[system][logging]") {
+  CleanRun run("no_programs");
   SetEnv("BOT_TOKEN", "TESTTOKEN-1234567890");
   std::ofstream("empty.json") << R"({"something": []})";
-  EXPECT_NE(RunBot("empty.json"), 0);
-  EXPECT_NE(ReadLog().find("invalid or corrupted schedule json"),
-            std::string::npos);
+  CHECK(RunBot("empty.json") != 0);
+  CHECK(Contains(ReadLog(), "invalid or corrupted schedule json"));
 }
 
-TEST_F(SystemLoggingTest, TokenNeverAppearsInLogFile) {
+TEST_CASE("Token never appears in log file", "[system][logging][redact]") {
+  CleanRun run("token_hidden");
   SetEnv("BOT_TOKEN", "TESTTOKEN-1234567890");
-  EXPECT_NE(RunBot("missing_TESTTOKEN-1234567890.json"), 0);
+  CHECK(RunBot("missing_TESTTOKEN-1234567890.json") != 0);
   const std::string log = ReadLog();
-  EXPECT_EQ(log.find("TESTTOKEN-1234567890"), std::string::npos) << log;
-  EXPECT_NE(log.find("[REDACTED]"), std::string::npos) << log;
+  INFO(log);
+  CHECK_FALSE(Contains(log, "TESTTOKEN-1234567890"));
+  CHECK(Contains(log, "[REDACTED]"));
 }
 
-TEST_F(SystemLoggingTest, LogLevelErrorHidesInfoLines) {
+TEST_CASE("LOG_LEVEL ERROR hides info lines", "[system][logging]") {
+  CleanRun run("level_error");
   SetEnv("LOG_LEVEL", "ERROR");
-  EXPECT_NE(RunBot("schedule.json"), 0);
+  CHECK(RunBot("schedule.json") != 0);
   const std::string log = ReadLog();
-  EXPECT_EQ(log.find("[INFO]"), std::string::npos) << log;
-  EXPECT_NE(log.find("[ERROR] main: BOT_TOKEN is not set"), std::string::npos)
-      << log;
+  INFO(log);
+  CHECK_FALSE(Contains(log, "[INFO]"));
+  CHECK(Contains(log, "[ERROR] main: BOT_TOKEN is not set"));
 }
 
-TEST_F(SystemLoggingTest, EveryLineHasOneFormat) {
-  EXPECT_NE(RunBot("schedule.json"), 0);
+TEST_CASE("Every log line has one format", "[system][logging]") {
+  CleanRun run("line_format");
+  CHECK(RunBot("schedule.json") != 0);
   std::ifstream file("logs/schedule_bot.log");
   std::string line;
   int count = 0;
   while (std::getline(file, line)) {
     ++count;
-    ASSERT_GE(line.size(), 21U) << line;
-    EXPECT_EQ(line[4], '-') << line;
-    EXPECT_EQ(line[13], ':') << line;
-    EXPECT_EQ(line[20], '[') << line;
+    INFO(line);
+    REQUIRE(line.size() >= 21);
+    CHECK(line[4] == '-');
+    CHECK(line[13] == ':');
+    CHECK(line[20] == '[');
   }
-  EXPECT_GE(count, 2);
+  CHECK(count >= 2);
 }
 
-}  // namespace
+TEST_CASE("LOG_SYSLOG does not break file logging",
+          "[system][logging][syslog]") {
+  CleanRun run("syslog_env");
+  SetEnv("LOG_SYSLOG", "1");
+  CHECK(RunBot("schedule.json") != 0);
+  CHECK(Contains(ReadLog(), "[ERROR] main: BOT_TOKEN is not set"));
+}
