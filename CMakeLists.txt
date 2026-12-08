@@ -50,3 +50,6 @@ target_link_libraries(schedule_logic_test
 
 include(GoogleTest)
 gtest_discover_tests(schedule_logic_test)
+
+# Тесты логирования на Catch2 (см. Logging/CMakeLists.txt).
+add_subdirectory(Logging)

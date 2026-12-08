@@ -14,6 +14,8 @@ struct LoggerOptions {
   LogLevel min_level = LogLevel::kInfo;
   bool log_to_console = true;
   std::size_t max_file_bytes = 1024 * 1024;
+  bool log_to_syslog = false;
+  std::string syslog_ident = "schedule_bot";
 };
 
 bool InitLogger(const LoggerOptions& options);
@@ -27,6 +29,10 @@ void LogWarning(const std::string& source, const std::string& message);
 void LogError(const std::string& source, const std::string& message);
 
 const char* LogLevelName(LogLevel level);
+bool SyslogSupported();
+int SyslogPriority(LogLevel level);
+std::string FormatSyslogMessage(const std::string& source,
+                                const std::string& message);
 bool ParseLogLevel(const std::string& text, LogLevel* level);
 std::string RedactSecrets(const std::string& text);
 std::string FormatLogLine(LogLevel level, const std::string& source,
