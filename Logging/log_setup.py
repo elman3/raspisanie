@@ -2,7 +2,9 @@ import logging
 import logging.handlers
 import os
 import re
+import sys
 
+SYSLOG_FORMAT = "%(name)s: %(message)s"
 LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -37,8 +39,25 @@ def shutdown_logging():
         handler.close()
 
 
+def _env_flag(name):
+    return os.environ.get(name, "").lower() in ("1", "true", "yes")
+
+
+def _add_syslog_handler(root, ident):
+    """Подключает syslog (только Linux). Если сокета нет, пишет в stderr."""
+    if not os.path.exists("/dev/log"):
+        print("[logger] syslog is not available on this platform, ignored",
+              file=sys.stderr)
+        return
+    handler = logging.handlers.SysLogHandler(address="/dev/log")
+    handler.ident = ident + ": "
+    handler.setFormatter(_OneLineRedactingFormatter(SYSLOG_FORMAT))
+    root.addHandler(handler)
+
+
 def setup_logging(file_path=None, level="INFO", console=True,
-                  max_bytes=1024 * 1024):
+                  max_bytes=1024 * 1024, syslog=False,
+                  syslog_ident="schedule_bot"):
     shutdown_logging()
     root = logging.getLogger()
     root.setLevel(getattr(logging, str(level).upper(), logging.INFO))
@@ -52,6 +71,9 @@ def setup_logging(file_path=None, level="INFO", console=True,
             file_path, maxBytes=max_bytes, backupCount=1, encoding="utf-8")
         handler.setFormatter(formatter)
         root.addHandler(handler)
+
+    if syslog or _env_flag("LOG_SYSLOG"):
+        _add_syslog_handler(root, syslog_ident)
 
     if console or not root.handlers:
         stream = logging.StreamHandler()

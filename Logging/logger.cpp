@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -10,6 +11,10 @@
 #include <regex>
 #include <system_error>
 #include <vector>
+
+#ifndef _WIN32
+#include <syslog.h>
+#endif
 
 namespace schedule_bot {
 namespace {
@@ -24,6 +29,8 @@ struct State {
   std::string file_path;
   std::size_t max_file_bytes = 0;
   std::size_t bytes_written = 0;
+  bool syslog_open = false;
+  std::string syslog_ident;
   std::ofstream file;
   std::mutex secrets_mutex;
   std::vector<std::string> secrets;
@@ -50,6 +57,33 @@ std::string SingleLine(std::string text) {
     if (c == '\n' || c == '\r') c = ' ';
   }
   return text;
+}
+
+bool EnvFlagEnabled(const char* name) {
+  const char* value = std::getenv(name);
+  if (value == nullptr) return false;
+  const std::string text = value;
+  return text == "1" || text == "true" || text == "TRUE" || text == "yes";
+}
+
+void CloseSyslog(State* state) {
+#ifndef _WIN32
+  if (state->syslog_open) closelog();
+#endif
+  state->syslog_open = false;
+}
+
+void OpenSyslog(State* state, const std::string& ident) {
+#ifndef _WIN32
+  state->syslog_ident = ident.empty() ? "schedule_bot" : ident;
+  openlog(state->syslog_ident.c_str(), LOG_PID, LOG_USER);
+  state->syslog_open = true;
+#else
+  (void)state;
+  (void)ident;
+  std::cerr << "[logger] syslog is not available on this platform, ignored"
+            << std::endl;
+#endif
 }
 
 bool OpenFile(State* state) {
@@ -86,6 +120,28 @@ const char* LogLevelName(LogLevel level) {
       return "ERROR";
   }
   return "UNKNOWN";
+}
+
+bool SyslogSupported() {
+#ifndef _WIN32
+  return true;
+#else
+  return false;
+#endif
+}
+
+int SyslogPriority(LogLevel level) {
+  switch (level) {
+    case LogLevel::kDebug:
+      return 7;
+    case LogLevel::kInfo:
+      return 6;
+    case LogLevel::kWarning:
+      return 4;
+    case LogLevel::kError:
+      return 3;
+  }
+  return 6;
 }
 
 bool ParseLogLevel(const std::string& text, LogLevel* level) {
@@ -148,10 +204,20 @@ std::string FormatLogLine(LogLevel level, const std::string& source,
   return line;
 }
 
+std::string FormatSyslogMessage(const std::string& source,
+                                const std::string& message) {
+  return RedactSecrets(SingleLine(source)) + ": " +
+         RedactSecrets(SingleLine(message));
+}
+
 bool InitLogger(const LoggerOptions& options) {
   State& state = GetState();
   std::lock_guard<std::mutex> lock(state.mutex);
   if (state.file.is_open()) state.file.close();
+  CloseSyslog(&state);
+  if (options.log_to_syslog || EnvFlagEnabled("LOG_SYSLOG")) {
+    OpenSyslog(&state, options.syslog_ident);
+  }
   state.min_level = options.min_level;
   state.log_to_console = options.log_to_console;
   state.file_path = options.file_path;
@@ -178,6 +244,7 @@ void ShutdownLogger() {
   State& state = GetState();
   std::lock_guard<std::mutex> lock(state.mutex);
   if (state.file.is_open()) state.file.close();
+  CloseSyslog(&state);
   state.file_path.clear();
   state.min_level = LogLevel::kInfo;
   state.log_to_console = true;
@@ -194,6 +261,12 @@ void Log(LogLevel level, const std::string& source,
   const std::string line =
       FormatLogLine(level, source, message, std::time(nullptr));
   if (state.log_to_console) std::cerr << line << std::endl;
+#ifndef _WIN32
+  if (state.syslog_open) {
+    syslog(SyslogPriority(level), "%s",
+           FormatSyslogMessage(source, message).c_str());
+  }
+#endif
   if (state.file.is_open()) {
     RotateIfNeeded(&state);
     if (state.file.is_open()) {
